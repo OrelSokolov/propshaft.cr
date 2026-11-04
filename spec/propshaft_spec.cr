@@ -20,7 +20,12 @@ EXPECTED = begin
   hash
 end
 
-ROOT = File.join(Dir.tempdir, "crails_propshaft_spec_#{Random::Secure.hex(4)}")
+# Фикстура — внутри проекта (не Dir.tempdir!): порядок ключей манифеста —
+# readdir-порядок (как Pathname#children в гемe), он зависит от файловой
+# системы; oracle/propshaft_cases.rb собирает фикстуру на ext4-томе
+# репозитория, и побайтовое сравнение manifest_raw сходится только когда
+# спек строит фикстуру на той же ФС (на tmpfs /tmp порядок другой).
+ROOT = File.join(__DIR__, "..", "tmp", "crails_propshaft_spec_#{Random::Secure.hex(4)}")
 OUTPUT = File.join(ROOT, "public", "assets")
 
 LOAD_PATHS = PropshaftSpecFixture.build(ROOT)
@@ -324,6 +329,15 @@ describe "propshaft 1.3.2 oracle" do
       Compress::Gzip::Reader.open(file, &.gets_to_end)
     end
     content.should eq File.read(digested("source.css"))
+
+    # .br-сосед: шард brotli (quality 11), декодируется обратно в оригинал
+    br_path = File.join(out3, MANIFEST_H["source.css"].not_nil!.digested_path + ".br")
+    File.exists?(br_path).should be_true
+    File.exists?(File.join(out3, MANIFEST_H["landing.css"].not_nil!.digested_path + ".br")).should be_true
+    File.exists?(File.join(out3, MANIFEST_H["bg.png"].not_nil!.digested_path + ".br")).should be_false
+    br = Brotli::Decoder.new.decode(File.read(br_path).to_slice)
+    br.should eq File.read(digested("source.css")).to_slice
+
     # манифест не изменился относительно основного прогона
     File.read(File.join(out3, ".manifest.json")).should eq COMPILED["manifest_raw"]
   end
