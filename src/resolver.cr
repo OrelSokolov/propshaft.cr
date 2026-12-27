@@ -9,6 +9,8 @@ module Propshaft::Resolver
   abstract def read(logical_path : String) : String?
 
   class Static
+    include Propshaft::Resolver
+
     attr_reader manifest_path : String
     attr_reader prefix : String
 
@@ -39,6 +41,8 @@ module Propshaft::Resolver
   end
 
   class Dynamic
+    include Propshaft::Resolver
+
     attr_reader load_path : Propshaft::LoadPath
     attr_reader prefix : String
 

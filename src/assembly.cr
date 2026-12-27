@@ -17,15 +17,18 @@ class Propshaft::Assembly
     )
   end
 
-  @resolver : Propshaft::Resolver?
+  @resolver : Propshaft::Resolver | Nil
 
   # Манифест существует → Static (precompiled), иначе Dynamic (dev).
+  # NB: Static/Dynamic обязаны включать модуль (include Propshaft::Resolver
+  # в resolver.cr) — вложенность модуля сама подтипом не делает, и без
+  # include этот ivar вообще нельзя удовлетворить.
   def resolver : Propshaft::Resolver
     @resolver ||= if File.exists?(@config.manifest_path)
       Propshaft::Resolver::Static.new(@config.manifest_path, @config.prefix)
     else
       Propshaft::Resolver::Dynamic.new(load_path, @config.prefix)
-    end
+    end.not_nil!
   end
 
   def prefix : String
