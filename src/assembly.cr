@@ -3,7 +3,14 @@
 class Propshaft::Assembly
   attr_reader config : Propshaft::Config
 
-  def initialize(@config : Propshaft::Config = Propshaft::Config.new)
+  # CRails-расширение: force_dynamic — резолвер всегда Dynamic, даже при
+  # существующем манифесте. Дев/test не должны молча раздавать устаревший
+  # прекомпил-снапшот (public/assets, оставленный assets:pack/precompile):
+  # хелперы эмитят дайджесты снапшота, immutable-кэш браузера держит их
+  # год — правка ассета не доезжает никогда. Таски force_dynamic не
+  # затрагивает: processor/load_path работают с манифестом как раньше.
+  def initialize(@config : Propshaft::Config = Propshaft::Config.new,
+                 @force_dynamic : Bool = false)
   end
 
   @load_path : Propshaft::LoadPath?
@@ -19,12 +26,13 @@ class Propshaft::Assembly
 
   @resolver : Propshaft::Resolver | Nil
 
-  # Манифест существует → Static (precompiled), иначе Dynamic (dev).
+  # Манифест существует → Static (precompiled), иначе Dynamic (dev);
+  # force_dynamic выключает Static-ветку (см. initialize).
   # NB: Static/Dynamic обязаны включать модуль (include Propshaft::Resolver
   # в resolver.cr) — вложенность модуля сама подтипом не делает, и без
   # include этот ivar вообще нельзя удовлетворить.
   def resolver : Propshaft::Resolver
-    @resolver ||= if File.exists?(@config.manifest_path)
+    @resolver ||= if !@force_dynamic && File.exists?(@config.manifest_path)
       Propshaft::Resolver::Static.new(@config.manifest_path, @config.prefix)
     else
       Propshaft::Resolver::Dynamic.new(load_path, @config.prefix)

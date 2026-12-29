@@ -343,6 +343,39 @@ describe "propshaft 1.3.2 oracle" do
   end
 end
 
+# CRails-расширение: force_dynamic — резолвер по load path даже при
+# существующем манифесте (дев не раздаёт устаревший прекомпил-снапшот).
+describe "Propshaft::Assembly resolver selection" do
+  rc_root = File.join(ROOT, "resolver_choice")
+  rc_src = File.join(rc_root, "app.css")
+  rc_out = File.join(rc_root, "public", "assets")
+  FileUtils.mkdir_p(rc_root)
+  File.write(rc_src, "body{}\n")
+  rc_config = Propshaft::Config.new
+  rc_config.paths = [File.dirname(rc_src)]
+  rc_config.prefix = "/assets"
+  rc_config.output_path = rc_out
+  rc_config.manifest_path = File.join(rc_out, ".manifest.json")
+
+  Propshaft::Assembly.new(rc_config).processor.process
+  stale_digest = Propshaft::Manifest.from_path(rc_config.manifest_path)["app.css"].not_nil!.digested_path
+
+  it "picks Static when the manifest exists" do
+    assembly = Propshaft::Assembly.new(rc_config)
+    assembly.resolver.should be_a(Propshaft::Resolver::Static)
+    assembly.resolver.resolve("app.css").should eq "/assets/#{stale_digest}"
+  end
+
+  it "force_dynamic ignores a stale manifest" do
+    File.write(rc_src, "body{color:red}\n")
+    assembly = Propshaft::Assembly.new(rc_config, force_dynamic: true)
+    assembly.resolver.should be_a(Propshaft::Resolver::Dynamic)
+    fresh = assembly.resolver.resolve("app.css").not_nil!
+    fresh.should_not eq "/assets/#{stale_digest}"
+    assembly.resolver.read("app.css").not_nil!.should eq "body{color:red}\n"
+  end
+end
+
 # at_exit-хендлеры выполняются LIFO: наш rm_rf зарегистрирован позже
 # спекового и удалил бы фикстуру ДО прогона примеров. Чистим после suite.
 Spec.after_suite { FileUtils.rm_rf(ROOT) }
